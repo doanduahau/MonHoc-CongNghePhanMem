@@ -186,7 +186,8 @@ const duyet = async (req, res) => {
 
     // Lấy thông tin đăng ký + tuần để tính ngày làm
     const { rows: dkRows } = await client.query(
-      `SELECT dk.*, t.ngay_bat_dau FROM DangKyCa dk
+      `SELECT dk.*, t.ngay_bat_dau, t.deadline_dk, t.trang_thai AS tuan_trang_thai
+       FROM DangKyCa dk
        JOIN TuanLamViec t ON t.id = dk.tuan_id
        WHERE dk.id = $1`,
       [id]
@@ -197,21 +198,35 @@ const duyet = async (req, res) => {
     }
 
     const dk = dkRows[0];
-    // Kiểm tra ràng buộc thời gian: chỉ được duyệt vào hoặc sau ngày deadline_dk
-    const today = new Date();
-    today.setHours(0,0,0,0);
-    const deadlineDate = new Date(dk.deadline_dk);
-    deadlineDate.setHours(0,0,0,0);
-    
-    if (today < deadlineDate) {
-      return res.status(400).json({ message: 'Chưa đến thời hạn duyệt ca cho tuần này. Chỉ được duyệt vào hoặc sau ngày đăng ký quy định.' });
+    // Kiểm tra thời gian duyệt
+    const now = new Date();
+    const deadline = new Date(dk.deadline_dk);
+
+    // Không cho duyệt trước deadline
+    if (now < deadline) {
+      return res.status(400).json({
+        message: 'Chưa đến thời gian duyệt ca.'
+      });
     }
 
-    // Khóa sau deadline 1 ngày
-    const lockDate = new Date(deadlineDate);
-    lockDate.setDate(lockDate.getDate() + 2); // 24 -> 26 là khóa
-    if (today >= lockDate) {
-      return res.status(400).json({ message: 'Lịch làm việc đã được chốt cố định. Đã quá thời hạn chỉnh sửa (hạn cuối là 1 ngày sau ngày đăng ký).' });
+    // Khóa sau 1 ngày kể từ deadline
+    const lockTime = new Date(deadline);
+    lockTime.setDate(lockTime.getDate() + 1);
+
+    if (now > lockTime) {
+      return res.status(400).json({
+        message: 'Đã quá thời hạn duyệt ca. Lịch đã bị khóa.'
+      });
+    }
+
+    // Nếu tuần đã khóa hoặc hoàn thành
+    if (
+      dk.tuan_trang_thai === 'khoa' ||
+      dk.tuan_trang_thai === 'hoan_thanh'
+    ) {
+      return res.status(400).json({
+        message: 'Tuần làm việc đã bị khóa.'
+      });
     }
 
     const oldTrangThai = dk.trang_thai;

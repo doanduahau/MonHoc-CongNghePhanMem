@@ -327,10 +327,12 @@ const DuyetDangKy = () => {
                                     return (
                                         <div key={day.value} className={`p-2 border-r border-gray-200 last:border-0 min-h-[120px] ${isWeekend ? 'bg-gray-50/30' : ''}`}>
                                             <div className="flex justify-between items-center mb-2 px-1">
-                                                 <span className="text-[10px] text-gray-400 font-medium uppercase">
-                                                     {cellData.length}/4 người
-                                                 </span>
-                                            </div>
+    						<span className="text-[10px] text-gray-400 font-medium uppercase">
+        					    {
+           					        cellData.filter(reg => reg.trang_thai === 'da_duyet').length
+        					    }/{kc.max_nv || 4} người
+   						</span>
+					    </div>
                                             
                                             <div className="space-y-2">
                                                 {cellData.map(reg => (

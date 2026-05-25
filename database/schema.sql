@@ -239,35 +239,87 @@ CREATE OR REPLACE FUNCTION fn_trang_thai_cham_cong()
 RETURNS TRIGGER AS $$
 DECLARE
   v_gio_bd TIME;
+  v_gio_kt TIME;
   v_phut_tre INT;
+  v_ca_duration NUMERIC;
 BEGIN
-  SELECT kc.gio_bat_dau INTO v_gio_bd
+  SELECT kc.gio_bat_dau, kc.gio_ket_thuc
+  INTO v_gio_bd, v_gio_kt
   FROM PhanCongCa pc
   JOIN LichLamViec l ON l.id = pc.lich_id
   JOIN KhungCa kc ON kc.id = l.khung_ca_id
   WHERE pc.id = NEW.phan_cong_id;
 
-  IF NEW.gio_vao IS NULL THEN
+  -- Chưa chấm công
+  IF NEW.gio_vao IS NULL AND NEW.gio_ra IS NULL THEN
     NEW.trang_thai := 'vang_mat';
     NEW.so_gio_thuc_te := 0;
-  ELSE
-    v_phut_tre := GREATEST(0, EXTRACT(EPOCH FROM (NEW.gio_vao::TIME - v_gio_bd)) / 60);
-    IF v_phut_tre > 15 THEN
-      NEW.trang_thai := 'di_tre';
-      NEW.so_phut_tre := v_phut_tre;
-    ELSE
-      NEW.trang_thai := 'hop_le';
-      NEW.so_phut_tre := 0;
-    END IF;
-    IF NEW.gio_ra IS NOT NULL THEN
-      IF NEW.gio_ra < NEW.gio_vao THEN
-        NEW.so_gio_thuc_te := ROUND(EXTRACT(EPOCH FROM (NEW.gio_ra - NEW.gio_vao + INTERVAL '1 day')) / 3600.0, 2);
-      ELSE
-        NEW.so_gio_thuc_te := ROUND(EXTRACT(EPOCH FROM (NEW.gio_ra - NEW.gio_vao)) / 3600.0, 2);
-      END IF;
-    END IF;
+    NEW.so_phut_tre := 0;
+    NEW.thoi_gian_cap_nhat := NOW();
+    RETURN NEW;
   END IF;
+
+  -- Nếu chỉ nhập giờ vào
+  -- tự động set giờ ra = giờ vào + 1 phút
+  IF NEW.gio_vao IS NOT NULL AND NEW.gio_ra IS NULL THEN
+    NEW.gio_ra := NEW.gio_vao + INTERVAL '1 minute';
+  END IF;
+
+  -- Nếu có giờ ra nhưng chưa có giờ vào
+  IF NEW.gio_vao IS NULL AND NEW.gio_ra IS NOT NULL THEN
+    RAISE EXCEPTION 'Phải nhập giờ vào.';
+  END IF;
+
+  -- Kiểm tra giờ vào trong ca
+  IF NEW.gio_vao::TIME < v_gio_bd
+     OR NEW.gio_vao::TIME > v_gio_kt THEN
+    RAISE EXCEPTION
+      'Giờ vào phải nằm trong thời gian ca (% - %).',
+      v_gio_bd, v_gio_kt;
+  END IF;
+
+  -- Kiểm tra giờ ra trong ca
+  IF NEW.gio_ra::TIME < v_gio_bd
+     OR NEW.gio_ra::TIME > v_gio_kt THEN
+    RAISE EXCEPTION
+      'Giờ ra phải nằm trong thời gian ca (% - %).',
+      v_gio_bd, v_gio_kt;
+  END IF;
+
+  -- Giờ ra phải sau giờ vào
+  IF NEW.gio_ra <= NEW.gio_vao THEN
+    RAISE EXCEPTION 'Giờ ra phải lớn hơn giờ vào.';
+  END IF;
+
+  -- Tính phút trễ
+  v_phut_tre := GREATEST(
+    0,
+    EXTRACT(EPOCH FROM (NEW.gio_vao::TIME - v_gio_bd)) / 60
+  );
+
+  IF v_phut_tre > 15 THEN
+    NEW.trang_thai := 'di_tre';
+    NEW.so_phut_tre := v_phut_tre;
+  ELSE
+    NEW.trang_thai := 'hop_le';
+    NEW.so_phut_tre := 0;
+  END IF;
+
+  -- Tính số giờ thực tế
+  NEW.so_gio_thuc_te := ROUND(
+    EXTRACT(EPOCH FROM (NEW.gio_ra - NEW.gio_vao)) / 3600.0,
+    2
+  );
+
+  -- Không vượt quá thời lượng ca
+  v_ca_duration := EXTRACT(EPOCH FROM (v_gio_kt - v_gio_bd)) / 3600.0;
+
+  IF NEW.so_gio_thuc_te > v_ca_duration THEN
+    RAISE EXCEPTION 'Số giờ làm vượt quá thời lượng ca.';
+  END IF;
+
   NEW.thoi_gian_cap_nhat := NOW();
+
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;

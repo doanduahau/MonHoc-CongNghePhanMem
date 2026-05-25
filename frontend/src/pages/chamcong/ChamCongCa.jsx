@@ -121,13 +121,19 @@ const ChamCongCa = () => {
         }
     };
 
-    const TimeSelect = ({ value, onChange, disabled }) => {
+    const TimeSelect = ({ value, onChange, disabled, minTime, maxTime }) => {
         const [isOpen, setIsOpen] = useState(false);
         const date = value ? new Date(value) : null;
         const currentH = date ? format(date, 'HH') : '00';
         const currentM = date ? format(date, 'mm') : '00';
 
-        const hours = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
+        const minHour = parseInt(minTime.split(':')[0]);
+        const maxHour = parseInt(maxTime.split(':')[0]);
+
+	const hours = Array.from(
+   	    { length: maxHour - minHour + 1 },
+   	    (_, i) => (minHour + i).toString().padStart(2, '0')
+	);
         const minutes = Array.from({ length: 60 }, (_, i) => i.toString().padStart(2, '0'));
 
         const handleHClick = (h) => {
@@ -210,6 +216,8 @@ const ChamCongCa = () => {
             render: (row) => (
                 <TimeSelect 
                     disabled={selectedTuanInfo?.trang_thai === 'hoan_thanh' || isFuture}
+                    minTime={currentLich.gio_bat_dau}
+    		    maxTime={currentLich.gio_ket_thuc}
                     value={row.gio_vao} 
                     onChange={(val) => handleSave(row.id, val, row.gio_ra ? format(new Date(row.gio_ra), 'HH:mm') : '')}
                 />
@@ -220,6 +228,8 @@ const ChamCongCa = () => {
             render: (row) => (
                 <TimeSelect 
                     disabled={selectedTuanInfo?.trang_thai === 'hoan_thanh' || isFuture}
+                    minTime={currentLich.gio_bat_dau}
+    		    maxTime={currentLich.gio_ket_thuc}
                     value={row.gio_ra} 
                     onChange={(val) => handleSave(row.id, row.gio_vao ? format(new Date(row.gio_vao), 'HH:mm') : '', val)}
                 />
