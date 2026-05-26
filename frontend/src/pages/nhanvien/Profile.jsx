@@ -17,7 +17,8 @@ import {
     BanknotesIcon,
     ArrowTrendingUpIcon,
     ArrowTrendingDownIcon,
-    ClockIcon
+    ClockIcon,
+    DocumentTextIcon
 } from '@heroicons/react/24/outline';
 import { ChartBarSquareIcon } from '@heroicons/react/24/solid';
 import { format } from 'date-fns';
@@ -30,6 +31,10 @@ const Profile = () => {
     const [loading, setLoading] = useState(true);
     const [editing, setEditing] = useState(false);
     const [showSensitive, setShowSensitive] = useState({ cccd: false, bank: false });
+    const [isThuongPhatModalOpen, setIsThuongPhatModalOpen] = useState(false);
+    const [selectedLoai, setSelectedLoai] = useState('thuong');
+    const [thuongPhatList, setThuongPhatList] = useState([]);
+    const [loadingThuongPhat, setLoadingThuongPhat] = useState(false);
     
     const [formData, setFormData] = useState({
         ho_ten: '',
@@ -79,6 +84,27 @@ const Profile = () => {
     useEffect(() => {
         fetchProfile();
     }, [id]);
+
+    const handleOpenThuongPhat = async (loai) => {
+        try {
+            setSelectedLoai(loai);
+            setIsThuongPhatModalOpen(true);
+            setLoadingThuongPhat(true);
+
+            const data = await axiosClient.get('/thuong-phat', {
+                params: {
+                    nhan_vien_id: profile.id,
+                    loai
+                }
+            });
+
+            setThuongPhatList(data);
+        } catch (err) {
+            toast.error('Không tải được dữ liệu thưởng/phạt');
+        } finally {
+            setLoadingThuongPhat(false);
+        }
+    };
 
     const handleUpdateProfile = async (e) => {
         e.preventDefault();
@@ -174,14 +200,33 @@ const Profile = () => {
                             {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(finance?.summary?.tong_da_nhan || 0)}
                         </p>
                         <div className="grid grid-cols-2 gap-2">
-                            <div className="p-2 bg-blue-50 rounded-lg">
-                                <span className="text-[10px] text-blue-600 uppercase font-bold block mb-1">Tổng thưởng</span>
-                                <span className="text-sm font-bold text-blue-700">+{new Intl.NumberFormat('vi-VN').format(finance?.summary?.tong_thuong || 0)}</span>
-                            </div>
-                            <div className="p-2 bg-red-50 rounded-lg">
-                                <span className="text-[10px] text-red-600 uppercase font-bold block mb-1">Tổng phạt</span>
-                                <span className="text-sm font-bold text-red-700">-{new Intl.NumberFormat('vi-VN').format(finance?.summary?.tong_phat || 0)}</span>
-                            </div>
+                            <button
+                                type="button"
+                                onClick={() => handleOpenThuongPhat('thuong')}
+                                className="p-2 bg-blue-50 rounded-lg hover:bg-blue-100 transition text-left"
+                            >
+                                <span className="text-[10px] text-blue-600 uppercase font-bold block mb-1">
+                                    Tổng thưởng
+                                </span>
+
+                                <span className="text-sm font-bold text-blue-700">
+                                    +{new Intl.NumberFormat('vi-VN').format(finance?.summary?.tong_thuong || 0)}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => handleOpenThuongPhat('phat')}
+                                className="p-2 bg-red-50 rounded-lg hover:bg-red-100 transition text-left"
+                            >
+                                <span className="text-[10px] text-red-600 uppercase font-bold block mb-1">
+                                    Tổng phạt
+                                </span>
+
+                                <span className="text-sm font-bold text-red-700">
+                                    -{new Intl.NumberFormat('vi-VN').format(finance?.summary?.tong_phat || 0)}
+                                </span>
+                            </button>
                         </div>
                     </div>
 
@@ -344,7 +389,105 @@ const Profile = () => {
                     </form>
                 </div>
             </div>
+            {/* Modal danh sách thưởng/phạt */}
+            {isThuongPhatModalOpen && (
+                <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl overflow-hidden animate-in zoom-in-95 duration-200">
 
+                        <div className="px-6 py-4 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
+                            <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                                <DocumentTextIcon className="w-5 h-5 text-primary-600" />
+                                Danh sách {selectedLoai === 'thuong' ? 'thưởng' : 'phạt'}
+                            </h3>
+
+                            <button
+                                onClick={() => setIsThuongPhatModalOpen(false)}
+                                className="text-gray-400 hover:text-gray-600"
+                            >
+                                <XMarkIcon className="w-6 h-6" />
+                            </button>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead className="bg-gray-100/50 text-[10px] uppercase font-bold text-gray-500 tracking-wider">
+                                    <tr>
+                                        <th className="px-6 py-3">Ngày Ghi Nhận</th>
+                                        <th className="px-6 py-3">Nhân viên</th>
+                                        <th className="px-6 py-3">Loại</th>
+                                        <th className="px-6 py-3">Số tiền</th>
+                                        <th className="px-6 py-3">Lý do</th>
+                                    </tr>
+                                </thead>
+
+                                <tbody className="divide-y divide-gray-100">
+                                    {loadingThuongPhat ? (
+                                        <tr>
+                                            <td colSpan={5} className="px-6 py-10 text-center text-gray-400">
+                                                Đang tải dữ liệu...
+                                            </td>
+                                        </tr>
+                                    ) : thuongPhatList.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={5} className="px-6 py-10 text-center text-gray-400 italic">
+                                                Không có dữ liệu.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        thuongPhatList.map((item) => (
+                                            <tr key={item.id} className="hover:bg-gray-50 transition">
+                                                <td className="px-6 py-4 text-sm text-gray-600">
+                                                    {format(new Date(item.ngay), 'dd/MM/yyyy')}
+                                                </td>
+
+                                                <td className="px-6 py-4 font-medium text-gray-900">
+                                                    {item.ho_ten}
+                                                </td>
+
+                                                <td className="px-6 py-4">
+                                                    <span
+                                                        className={`inline-block px-2 text-xs py-1 rounded font-medium ${
+                                                            item.loai === 'thuong'
+                                                                ? 'bg-green-100 text-green-800'
+                                                                : 'bg-red-100 text-red-800'
+                                                        }`}
+                                                    >
+                                                        {item.loai === 'thuong' ? 'Thưởng' : 'Phạt'}
+                                                    </span>
+                                                </td>
+
+                                                <td
+                                                    className={`px-6 py-4 font-semibold ${
+                                                        item.loai === 'thuong'
+                                                            ? 'text-green-600'
+                                                            : 'text-red-500'
+                                                    }`}
+                                                >
+                                                    {item.loai === 'thuong' ? '+' : '-'}
+                                                    {parseInt(item.so_tien).toLocaleString('vi-VN')}
+                                                </td>
+
+                                                <td className="px-6 py-4 text-gray-500">
+                                                    {item.ly_do || 'Không có lý do'}
+                                                </td>
+                                            </tr>
+                                        ))
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <div className="px-6 py-4 border-t border-gray-200 flex justify-end bg-gray-50">
+                            <button
+                                onClick={() => setIsThuongPhatModalOpen(false)}
+                                className="px-4 py-2 border border-gray-300 rounded-lg font-medium hover:bg-gray-100"
+                            >
+                                Đóng
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {/* Modal đổi mật khẩu */}
             {isPasswordModalOpen && (
                 <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm animate-in fade-in duration-200">
