@@ -3,13 +3,14 @@ const { handlePgError } = require('../middleware/errorHandler');
 
 // GET /api/thuong-phat
 const getAll = async (req, res) => {
-  const { nhan_vien_id, thang, nam } = req.query;
+  const { nhan_vien_id, thang, nam, loai } = req.query;
   let where = 'WHERE 1=1';
   const params = [];
 
   if (nhan_vien_id) { params.push(nhan_vien_id); where += ` AND tp.nhan_vien_id = $${params.length}`; }
   if (thang) { params.push(thang); where += ` AND EXTRACT(MONTH FROM tp.ngay) = $${params.length}`; }
   if (nam) { params.push(nam); where += ` AND EXTRACT(YEAR FROM tp.ngay) = $${params.length}`; }
+  if (loai) {params.push(loai);where += ` AND tp.loai = $${params.length}`;}
 
   try {
     const { rows } = await pool.query(
